@@ -7,3 +7,6 @@ __pycache__/
 
 # Test cache
 .pytest_cache/
+
+# Datasets (too large for Git; see README for download)
+data/
