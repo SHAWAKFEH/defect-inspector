@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from defect_inspector.data import list_images
+from defect_inspector.data import list_images, split_dataset
 
 
 def make_dataset(root: Path, n_defect: int, n_ok: int) -> None:
@@ -32,3 +32,42 @@ def test_missing_class_folder_raises(tmp_path):
     (tmp_path / "def_front").mkdir()
     with pytest.raises(FileNotFoundError):
         list_images(tmp_path)
+
+def fake_items(n_defect: int = 60, n_ok: int = 40) -> list[tuple[Path, str]]:
+    """100 fake (path, label) pairs: 60% DEFECT, like the real dataset."""
+    defects = [(Path(f"def_{i}.jpeg"), "DEFECT") for i in range(n_defect)]
+    oks = [(Path(f"ok_{i}.jpeg"), "OK") for i in range(n_ok)]
+    return defects + oks
+
+
+def test_split_sizes_are_70_15_15():
+    df = split_dataset(fake_items())
+    counts = df["split"].value_counts()
+    assert counts["train"] == 70
+    assert counts["val"] == 15
+    assert counts["test"] == 15
+
+
+def test_no_image_is_in_two_splits():
+    df = split_dataset(fake_items())
+    train = set(df.loc[df["split"] == "train", "path"])
+    val = set(df.loc[df["split"] == "val", "path"])
+    test = set(df.loc[df["split"] == "test", "path"])
+    assert train.isdisjoint(val)
+    assert train.isdisjoint(test)
+    assert val.isdisjoint(test)
+    assert len(train | val | test) == 100
+
+
+def test_each_split_keeps_the_defect_ratio():
+    df = split_dataset(fake_items())
+    for split_name in ["train", "val", "test"]:
+        part = df[df["split"] == split_name]
+        defect_share = (part["label"] == "DEFECT").mean()
+        assert defect_share == 0.6
+
+
+def test_same_seed_gives_same_split():
+    first = split_dataset(fake_items(), seed=7)
+    second = split_dataset(fake_items(), seed=7)
+    assert first.equals(second)        
