@@ -22,8 +22,14 @@ a web interface and API, Docker, CI on every push, and a public deployment.
 | v1: frozen ResNet-18 features + logistic regression | 117 / 117 | 11 / 78 | 0.914 | 0.944 |
 | v1b: ResNet-18, only the last layer trained | 117 / 117 | 71 / 78 | 0.622 | 0.636 |
 | **v2: ResNet-18 fine-tuned end to end (served)** | **117 / 117** | **0 / 78** | **1.000** | **1.000** |
+| v2-ViT: DeiT-Tiny Vision Transformer fine-tuned (comparison) | 115 / 117 | 0 / 78 | 1.000 | 0.990 |
 
 Majority-class baseline accuracy: 0.60.
+
+The Vision Transformer (DeiT-Tiny, 5.7M parameters, similar compute to ResNet-18) separates the classes almost as well
+(test AUC 1.000), but at a threshold set the same way (≥ 99% of validation defects) it missed 2 defective parts while the
+ResNet missed none, so the CNN stays in production. With only 910 training photos this is the expected result:
+transformers have weaker built-in assumptions about images than CNNs and usually need more data to pull ahead.
 
 In quality inspection, a missed defect reaches a customer, while a false alarm only costs a second look.
 So each model's threshold is chosen on the **validation set** (v2: the highest threshold that still catches
