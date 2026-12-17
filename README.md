@@ -13,8 +13,6 @@ a decision threshold set by business cost, a web interface and API, Docker, and 
 
 ## Results (held-out test set, 195 images)
 
-<img src="docs/images/confusion_matrix.png" alt="Confusion matrix on the test set" width="360" align="right">
-
 | Metric | Value |
 |---|---|
 | Recall (DEFECT): defects caught | **117 / 117 (1.000)** |
@@ -29,7 +27,7 @@ then evaluated **once** on the untouched test set.
 With 0 misses out of 117 defects, the true miss rate is below about 2.6% at 95% confidence (rule of three).
 The dataset is about 60% defective, far above a real production line, so precision would be lower in practice.
 
-<br clear="right">
+<img src="docs/images/confusion_matrix.png" alt="Confusion matrix on the test set" width="420">
 
 ## How it works
 
