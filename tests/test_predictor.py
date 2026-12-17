@@ -34,3 +34,20 @@ def test_threshold_decides_the_label(defect_probability, threshold, expected_lab
     assert result["label"] == expected_label
     assert result["defect_probability"] == defect_probability
     assert result["threshold"] == threshold
+
+
+@pytest.mark.parametrize(
+    ("probability", "expected"),
+    [(0.95, "DEFECT"), (0.77, "DEFECT"), (0.5, "REVIEW"), (0.2, "REVIEW"), (0.19, "OK"), (0.0, "OK")],
+)
+def test_review_band_between_review_from_and_threshold(probability, expected):
+    from defect_inspector.predictor import verdict
+
+    assert verdict(probability, threshold=0.77, review_from=0.2) == expected
+
+
+def test_no_review_band_when_not_configured():
+    from defect_inspector.predictor import verdict
+
+    assert verdict(0.5, threshold=0.77) == "OK"
+

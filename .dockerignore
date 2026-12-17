@@ -7,7 +7,7 @@ scripts/
 .pytest_cache/
 **/__pycache__/
 models/*
-!models/defect_cnn.pt
+
 !models/model_card.json
 mlruns/
 mlflow.db

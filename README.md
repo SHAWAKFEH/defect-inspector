@@ -4,10 +4,10 @@
 
 **🚀 Live demo: [defect-inspector.onrender.com](https://defect-inspector.onrender.com)** (free hosting: the first visit after a quiet period takes about a minute to wake up)
 
-A visual quality inspection service: drop in a photo of a cast metal part, get **Pass** or **Reject**,
+A visual quality inspection service: drop in a photo of a cast metal part, get **Pass**, **Review** or **Reject**,
 plus a **heatmap of where the model sees the defect**.
 Built end to end like a production ML service: a leakage-free data split, a baseline and a fine-tuned CNN
-compared with **MLflow**, a safety-first decision threshold, **Grad-CAM** explanations, live **monitoring**,
+tracked and registered with **MLflow**, a safety-first threshold with a human **review band**, **Grad-CAM** explanations, live **monitoring**,
 a web interface and API, Docker, CI on every push, and a public deployment.
 
 <p>
@@ -35,6 +35,19 @@ the photos are clean and uniform, and about 60% are defective (far above a real 
 would be lower and new lighting or part types would need re-validation. The test set was also used to report v1
 before v2 existed; v2 was chosen on validation scores, not on the test set.
 
+### Pass, Review or Reject
+
+A single threshold forces every part into Pass or Reject, even when the model is unsure. v2 has a **review band**:
+
+| Defect probability | Verdict | Meaning |
+|---|---|---|
+| ≥ 0.77 (threshold) | **Reject** | caught every validation defect |
+| 0.20 to 0.77 | **Review** | borderline: a person checks the part |
+| < 0.20 | **Pass** | |
+
+On validation 4 parts (all good) and on test 2 parts (all good) land in Review, about 2–3% of parts, while no
+defect falls below the band. On a real line this is where unusual parts and drift show up first.
+
 <img src="docs/images/confusion_matrix_cnn.png" alt="Confusion matrix of the fine-tuned CNN on the test set" width="420">
 
 ## Where the model looks (Grad-CAM)
@@ -53,10 +66,13 @@ flowchart LR
     B --> C[ResNet-18<br/>fine-tuned]
     C --> D{P DEFECT<br/>at least threshold?}
     D -- yes --> E[Reject + heatmap]
-    D -- no --> F[Pass]
+    D -- no --> R{at least 0.20?}
+    R -- yes --> V[Review by a person]
+    R -- no --> F[Pass]
     C -.-> G[Grad-CAM]
     G -.-> E
     E --> H[Monitor: /stats]
+    V --> H
     F --> H
 ```
 
@@ -64,8 +80,12 @@ flowchart LR
   8 epochs) with rotation, flip and brightness augmentation, which suit top-down photos of round parts.
 - **Experiment tracking**: every run logs its parameters, per-epoch losses and validation/test scores to **MLflow**.
   The baseline is logged the same way (`scripts/log_baseline.py`), so all models sit side by side in `mlflow ui`.
-- **Promotion** (`scripts/promote.py`): picks the serving threshold on validation, writes `models/model_card.json`
-  (version, threshold, metrics, MLflow run id) next to the weights, and tags the MLflow run as `production`.
+- **Promotion and registry** (`scripts/promote.py`): picks the serving threshold on validation, registers the model in
+  the **MLflow Model Registry** as a new version and moves the `production` alias to it (rollback = move the alias back),
+  and writes `models/model_card.json`: version, threshold, review band, metrics, registry version and the weights' SHA-256.
+- **Model artifacts outside Git**: the weights are published as a **GitHub Release** asset (`model-cnn-…`).
+  The Docker build downloads them with `ADD --checksum`, so the image can only contain exactly the promoted model,
+  and `python -m scripts.fetch_model` does the same for local development.
 - **Serving**: the API loads the model card, so the threshold always travels with the weights it was tuned for.
   Training and serving share the same preprocessing code (`defect_inspector/cnn.py`), which avoids training-serving skew.
 - **Monitoring**: every prediction is logged as one JSON line, and `GET /stats` summarizes the recent window
@@ -91,9 +111,9 @@ appears in two splits.
 
 ```
 defect_inspector/   package: data, cnn, explain (Grad-CAM), monitoring, metrics, predictor, API, web page
-scripts/            finetune, promote, log_baseline, make_cnn_figures (v2); make_splits … evaluate (v1)
-tests/              41 pytest tests (no dataset or download needed: fakes, random weights, temp files)
-models/             defect_cnn.pt + model_card.json (served), inspector.joblib (v1 baseline)
+scripts/            finetune, promote, fetch_model, log_baseline, make_cnn_figures (v2); make_splits … evaluate (v1)
+tests/              51 pytest tests (no dataset or download needed: fakes, random weights, temp files)
+models/             model_card.json (served model: version, threshold, checksum, release URL), inspector.joblib (v1)
 docs/images/        README figures
 Dockerfile          production image (CPU PyTorch, non-root user)
 .github/workflows/  CI: tests, then Docker build
@@ -113,7 +133,7 @@ Or call the API directly:
 
 ```bash
 curl -F "file=@path/to/part.jpeg" http://127.0.0.1:8000/predict
-# {"label": "DEFECT", "defect_probability": 0.9993, "threshold": 0.7725, "model_version": "cnn-baebf3df"}
+# {"label": "DEFECT", "defect_probability": 0.9993, "threshold": 0.7725, "review_from": 0.2, "model_version": "cnn-baebf3df"}
 
 curl -F "file=@path/to/part.jpeg" "http://127.0.0.1:8000/predict?explain=true"   # adds "heatmap_png" (base64)
 curl http://127.0.0.1:8000/stats                                                  # live monitoring summary
@@ -125,6 +145,7 @@ curl http://127.0.0.1:8000/stats                                                
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements-dev.txt
+python -m scripts.fetch_model        # production weights from the GitHub Release, checksum verified
 pytest
 uvicorn defect_inspector.api:app --reload
 ```
@@ -137,7 +158,9 @@ python -m scripts.finetune --epochs 8 --lr 3e-4          # one MLflow run per ca
 python -m scripts.finetune --epochs 8 --lr 1e-3 --freeze-backbone
 python -m scripts.log_baseline                           # v1, scored the same way
 mlflow ui                                                # compare runs at http://127.0.0.1:5000
-python -m scripts.promote cnn-<run id> --min-recall 1.0  # writes model_card.json for the API
+python -m scripts.finetune --arch deit_tiny --epochs 8 --lr 1e-4   # Vision Transformer comparison
+python -m scripts.promote cnn-<run id> --min-recall 1.0 --review-from 0.2   # registry + model_card.json
+gh release create model-cnn-<run id> models/defect_cnn.pt                    # publish the weights
 python -m scripts.make_cnn_figures
 ```
 
@@ -145,6 +168,5 @@ The v1 pipeline (`make_splits`, `extract_features`, `train`, `evaluate`, `make_f
 
 ## Next steps
 
-- Test on photos from a different camera or line, and add an "unsure" band that routes borderline parts to a person.
-- Store models in an MLflow model registry (or object storage) instead of Git.
-- Alerting on the `/stats` drift signals, and a Vision Transformer comparison.
+- Test on photos from a different camera or line, and tune the review band with the people who do the checks.
+- Alerting on the `/stats` drift signals, and a shared MLflow server instead of a local one.

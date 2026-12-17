@@ -20,6 +20,8 @@
       --pass: #1E7F4F;
       --reject: #B3261E;
       --reject-tint: #F6DEDB;
+      --review: #9A5B00;
+      --review-tint: #FBEBD2;
       --sans: "Barlow", system-ui, sans-serif;
       --cond: "Barlow Condensed", "Barlow", system-ui, sans-serif;
     }
@@ -62,6 +64,8 @@
     .verdict.busy { font-size: 56px; }
     .verdict.pass { color: var(--pass); }
     .verdict.reject { color: var(--reject); }
+    .verdict.review { color: var(--review); }
+    .review-zone { position: absolute; top: 0; bottom: 0; background: var(--review-tint); border-left: 2px dashed var(--review); }
     .verdict-sub { margin: 12px 0 0; font-size: 18px; font-weight: 500; }
     .gauge { margin-top: 40px; }
     .gauge-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; color: var(--muted); }
@@ -90,6 +94,7 @@
     th.num, td.num { text-align: right; }
     td.pass { color: var(--pass); font-weight: 600; }
     td.reject { color: var(--reject); font-weight: 600; }
+    td.review { color: var(--review); font-weight: 600; }
 
     footer { padding-top: 32px; padding-bottom: 40px; font-size: 14px; color: var(--muted); }
     footer p { max-width: 80ch; margin: 0 0 6px; }
@@ -137,7 +142,7 @@
         <p class="verdict-sub" id="verdict-sub">Waiting for a part photo.</p>
         <div class="gauge" id="gauge" hidden>
           <div class="gauge-head"><span>Defect probability</span><strong id="prob"></strong></div>
-          <div class="scale"><div class="zone" id="zone"></div><div class="needle" id="needle"></div></div>
+          <div class="scale"><div class="review-zone" id="review-zone" hidden></div><div class="zone" id="zone"></div><div class="needle" id="needle"></div></div>
           <div class="ticks"><span>0.1%</span><span>1%</span><span>10%</span><span>100%</span></div>
           <p class="explain" id="explain"></p>
           <label class="heat-toggle"><input type="checkbox" id="show-heat" checked> Show where the model looks</label>
@@ -160,7 +165,7 @@
   </main>
 
   <footer class="wrap">
-    <p>Model: ResNet-18 fine-tuned end to end. On the held-out test set it caught 117 of 117 defects and flagged 0 of 78 good parts. Heatmaps use Grad-CAM.</p>
+    <p>Model: ResNet-18 fine-tuned end to end. On the held-out test set it caught 117 of 117 defects and flagged 0 of 78 good parts. Borderline parts go to manual review. Heatmaps use Grad-CAM.</p>
     <a href="/docs">API documentation</a><a href="/stats">Live monitoring</a><a href="https://github.com/SHAWAKFEH/defect-inspector">Source code on GitHub</a>
   </footer>
 
@@ -241,19 +246,25 @@
     window.addEventListener("resize", placeHeat);
     $("show-heat").addEventListener("change", () => { $("heat").hidden = !$("show-heat").checked || !$("heat").src; });
 
-    function showResult({ label, defect_probability, threshold, heatmap_png }) {
+    const VERDICTS = {
+      DEFECT: { word: "Reject", state: "reject", sub: "Defect detected. Set this part aside." },
+      REVIEW: { word: "Review", state: "review", sub: "Borderline result. A person should check this part." },
+      OK: { word: "Pass", state: "pass", sub: "No defect detected." },
+    };
+
+    function showResult({ label, defect_probability, threshold, review_from, heatmap_png }) {
       if (heatmap_png) {
         $("heat").src = "data:image/png;base64," + heatmap_png;
         $("heat").alt = "Heatmap of the regions that drove the decision";
         placeHeat();
         $("heat").hidden = !$("show-heat").checked;
       }
-      const reject = label === "DEFECT";
-      setVerdict(
-        reject ? "Reject" : "Pass",
-        reject ? "reject" : "pass",
-        reject ? "Defect detected. Set this part aside for a manual check." : "No defect detected."
-      );
+      const v = VERDICTS[label] || VERDICTS.OK;
+      setVerdict(v.word, v.state, v.sub);
+      if (review_from != null) {
+        Object.assign($("review-zone").style, { left: gaugePos(review_from), right: (100 - parseFloat(gaugePos(threshold))) + "%" });
+        $("review-zone").hidden = false;
+      }
       $("prob").textContent = pct(defect_probability);
       $("zone").style.left = gaugePos(threshold);
       $("needle").style.left = "0%";
@@ -262,28 +273,30 @@
         $("needle").style.left = gaugePos(defect_probability);
       }));
       $("explain").textContent =
-        `Parts at or above ${pct(threshold)} fall in the red reject zone. ` +
-        "This threshold catches at least 99% of defects, so some good parts are flagged too. " +
+        `Parts at or above ${pct(threshold)} fall in the red reject zone` +
+        (review_from != null ? `; from ${pct(review_from)} they go to manual review (amber). ` : ". ") +
+        "The reject threshold was set to catch every defect in the validation set. " +
         "The scale is logarithmic, so small probabilities stay readable.";
     }
 
     function addToLog(name, { label, defect_probability }) {
       inspections.unshift({ time: new Date(), name, label, defect_probability });
       const rejected = inspections.filter((item) => item.label === "DEFECT").length;
+      const reviewed = inspections.filter((item) => item.label === "REVIEW").length;
       $("log-summary").textContent =
-        `${inspections.length} inspected, ${rejected} rejected (${pct(rejected / inspections.length)})`;
+        `${inspections.length} inspected, ${rejected} rejected, ${reviewed} for review`;
       const rows = inspections.slice(0, 10).map((item) => {
         const row = document.createElement("tr");
         const values = [
           item.time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
           item.name,
-          item.label === "DEFECT" ? "Reject" : "Pass",
+          (VERDICTS[item.label] || VERDICTS.OK).word,
           pct(item.defect_probability),
         ];
         values.forEach((text, index) => {
           const cell = document.createElement("td");
           cell.textContent = text;
-          if (index === 2) cell.className = item.label === "DEFECT" ? "reject" : "pass";
+          if (index === 2) cell.className = (VERDICTS[item.label] || VERDICTS.OK).state;
           if (index === 3) cell.className = "num";
           row.appendChild(cell);
         });

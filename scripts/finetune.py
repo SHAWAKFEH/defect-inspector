@@ -61,6 +61,7 @@ def main() -> None:
     parser.add_argument("--lr", type=float, default=3e-4)
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--freeze-backbone", action="store_true")
+    parser.add_argument("--arch", choices=["resnet18", "deit_tiny"], default="resnet18")
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
 
@@ -70,10 +71,12 @@ def main() -> None:
     val = CastingDataset(splits[splits["split"] == "val"], eval_transform)
     test = CastingDataset(splits[splits["split"] == "test"], eval_transform)
 
-    model = build_model(str(IMAGENET_WEIGHTS))
+    weights = str(IMAGENET_WEIGHTS) if args.arch == "resnet18" else "imagenet"
+    model = build_model(weights, arch=args.arch)
     if args.freeze_backbone:
+        head = "fc." if args.arch == "resnet18" else "head."
         for name, param in model.named_parameters():
-            param.requires_grad = name.startswith("fc.")
+            param.requires_grad = name.startswith(head)
     optimizer = torch.optim.AdamW(
         [p for p in model.parameters() if p.requires_grad], lr=args.lr, weight_decay=1e-4
     )
@@ -82,8 +85,9 @@ def main() -> None:
     loader = torch.utils.data.DataLoader(train, batch_size=args.batch_size, shuffle=True)
 
     mlflow.set_experiment("defect-inspector")
-    with mlflow.start_run(run_name=f"resnet18-{'frozen' if args.freeze_backbone else 'finetune'}"):
-        mlflow.log_params(vars(args) | {"model": "resnet18", "image_size": 224, "min_recall": MIN_RECALL})
+    with mlflow.start_run(run_name=f"{args.arch}-{'frozen' if args.freeze_backbone else 'finetune'}"):
+        n_params = sum(p.numel() for p in model.parameters())
+        mlflow.log_params(vars(args) | {"model": args.arch, "parameters": n_params, "image_size": 224, "min_recall": MIN_RECALL})
         start = time.time()
 
         for epoch in range(1, args.epochs + 1):
@@ -119,17 +123,19 @@ def main() -> None:
         mlflow.log_metric("train_minutes", (time.time() - start) / 60)
 
         run_id = mlflow.active_run().info.run_id
-        weights_file = OUT_DIR / f"cnn-{run_id[:8]}.pt"
+        prefix = "cnn" if args.arch == "resnet18" else args.arch
+        weights_file = OUT_DIR / f"{prefix}-{run_id[:8]}.pt"
         torch.save(model.state_dict(), weights_file)
         card = {
             "run_id": run_id,
             "weights": weights_file.name,
+            "arch": args.arch,
             "threshold": threshold,
             "params": vars(args),
             "validation": val_scores,
             "test": test_scores,
         }
-        card_file = OUT_DIR / f"cnn-{run_id[:8]}.json"
+        card_file = OUT_DIR / f"{prefix}-{run_id[:8]}.json"
         card_file.write_text(json.dumps(card, indent=2, default=float))
         mlflow.log_artifact(str(card_file))
 

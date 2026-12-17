@@ -27,3 +27,14 @@ def test_window_keeps_only_recent_predictions():
     for _ in range(5):
         monitor.record(record("OK", 0.1))
     assert monitor.summary()["predictions"] == 3
+
+
+def test_reviews_are_counted_separately():
+    monitor = PredictionMonitor(log=False)
+    for label in ["REVIEW", "OK", "OK", "DEFECT"]:
+        monitor.record(record(label, 0.5))
+    summary = monitor.summary()
+    assert summary["sent_to_review"] == 1
+    assert summary["review_rate"] == 0.25
+    assert summary["rejected"] == 1
+

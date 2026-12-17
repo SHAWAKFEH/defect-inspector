@@ -15,7 +15,7 @@ data/
 # Trained models: ignore all, except what is served or compared
 models/*
 !models/inspector.joblib
-!models/defect_cnn.pt
+
 !models/model_card.json
 
 # MLflow tracking data (local experiment history)

@@ -1,2 +1,3 @@
 -r requirements-dev.txt
 mlflow==3.18.2
+timm==1.0.32

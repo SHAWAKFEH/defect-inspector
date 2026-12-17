@@ -11,6 +11,7 @@ Steps:
 """
 
 import argparse
+import hashlib
 import json
 import shutil
 from pathlib import Path
@@ -25,12 +26,15 @@ from scripts.finetune import RAW_DIR, CastingDataset, predict_probs
 import torch
 
 MODELS = Path("models")
+REGISTERED_NAME = "defect-inspector"
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("run", help="file stem written by finetune, e.g. cnn-baebf3df")
     parser.add_argument("--min-recall", type=float, default=1.0)
+    parser.add_argument("--review-from", type=float, default=0.2,
+                        help="probabilities from here up to the threshold go to manual review")
     args = parser.parse_args()
 
     card = json.loads((MODELS / f"{args.run}.json").read_text())
@@ -47,12 +51,25 @@ def main() -> None:
     val_scores = classification_scores(val_defect, val_probs, threshold)
     test_scores = classification_scores(test.targets.numpy().astype(bool), predict_probs(model, test), threshold)
 
+    def in_review(probs):
+        return int(((probs >= args.review_from) & (probs < threshold)).sum())
+
+    test_probs = predict_probs(model, test)
+    val_scores["sent_to_review"] = in_review(val_probs)
+    test_scores["sent_to_review"] = in_review(test_probs)
+
     shutil.copy(MODELS / card["weights"], MODELS / "defect_cnn.pt")
+    version = f"cnn-{card['run_id'][:8]}"
+    sha256 = hashlib.sha256((MODELS / "defect_cnn.pt").read_bytes()).hexdigest()
     production = {
-        "version": f"cnn-{card['run_id'][:8]}",
+        "version": version,
         "weights": "defect_cnn.pt",
+        "weights_sha256": sha256,
+        # Deployment artifact: the weights live in a GitHub Release, not in Git.
+        "weights_url": f"https://github.com/SHAWAKFEH/defect-inspector/releases/download/model-{version}/defect_cnn.pt",
         "threshold": threshold,
         "min_recall": args.min_recall,
+        "review_from": args.review_from,
         "mlflow_run_id": card["run_id"],
         "training": card["params"],
         "validation": val_scores,
@@ -60,12 +77,25 @@ def main() -> None:
     }
     (MODELS / "model_card.json").write_text(json.dumps(production, indent=2, default=float))
 
+    # Model registry: store the model as a new registered version and point the
+    # "production" alias at it. Rolling back = moving the alias to an older version.
     mlflow.set_experiment("defect-inspector")
     client = mlflow.MlflowClient()
-    client.set_tag(card["run_id"], "stage", "production")
-    client.log_metric(card["run_id"], "production_threshold", threshold)
+    with mlflow.start_run(run_id=card["run_id"]):
+        mlflow.log_metric("production_threshold", threshold)
+        example = torch.zeros(1, 3, 224, 224)
+        info = mlflow.pytorch.log_model(
+            model, name="model", registered_model_name=REGISTERED_NAME, input_example=example.numpy()
+        )
+    model_version = info.registered_model_version
+    client.set_registered_model_alias(REGISTERED_NAME, "production", model_version)
+    client.set_model_version_tag(REGISTERED_NAME, model_version, "threshold", f"{threshold:.4f}")
+    client.set_model_version_tag(REGISTERED_NAME, model_version, "weights_sha256", sha256)
+    production["registry"] = {"name": REGISTERED_NAME, "version": int(model_version), "alias": "production"}
+    (MODELS / "model_card.json").write_text(json.dumps(production, indent=2, default=float))
 
-    print(f"promoted {production['version']} with threshold {threshold:.4f}")
+    print(f"promoted {version} (registry version {model_version}, alias production), threshold {threshold:.4f}")
+    print(f"weights sha256: {sha256}")
     print("validation:", {k: round(float(v), 4) for k, v in val_scores.items()})
     print("test:      ", {k: round(float(v), 4) for k, v in test_scores.items()})
 

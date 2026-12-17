@@ -39,12 +39,27 @@ train_transform = transforms.Compose(
 )
 
 
-def build_model(pretrained_weights: str | None = None) -> torch.nn.Module:
-    """ResNet-18 whose last layer outputs one number: the DEFECT logit.
+ARCHITECTURES = ("resnet18", "deit_tiny")
 
-    pretrained_weights: optional path to the ImageNet ResNet-18 state dict, used
-    once at the start of training. Serving loads our own fine-tuned weights instead.
+
+def build_model(pretrained_weights: str | None = None, arch: str = "resnet18") -> torch.nn.Module:
+    """A network whose last layer outputs one number: the DEFECT logit.
+
+    resnet18 (served): pretrained_weights is an optional path to the ImageNet
+    state dict, used once at the start of training. Serving loads our own
+    fine-tuned weights instead.
+    deit_tiny (comparison): a small Vision Transformer (5.7M parameters, similar
+    compute to ResNet-18). pretrained_weights="imagenet" downloads its ImageNet
+    weights through timm (needs internet and `pip install -r requirements-train.txt`).
     """
+    if arch == "deit_tiny":
+        import timm  # training-only dependency
+
+        return timm.create_model(
+            "deit_tiny_patch16_224", pretrained=pretrained_weights is not None, num_classes=1
+        )
+    if arch != "resnet18":
+        raise ValueError(f"Unknown architecture {arch!r}; choose from {ARCHITECTURES}")
     model = models.resnet18(weights=None)
     if pretrained_weights:
         model.load_state_dict(torch.load(pretrained_weights, map_location="cpu"))

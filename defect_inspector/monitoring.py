@@ -50,10 +50,13 @@ class PredictionMonitor:
         probs = [r.defect_probability for r in records]
         latencies = sorted(r.latency_ms for r in records)
         rejects = sum(r.label == "DEFECT" for r in records)
+        reviews = sum(r.label == "REVIEW" for r in records)
         return {
             "predictions": len(records),
             "rejected": rejects,
             "reject_rate": round(rejects / len(records), 3),
+            "sent_to_review": reviews,
+            "review_rate": round(reviews / len(records), 3),
             "mean_defect_probability": round(statistics.fmean(probs), 3),
             "latency_ms_p50": round(latencies[len(latencies) // 2], 1),
             "latency_ms_p95": round(latencies[min(len(latencies) - 1, int(len(latencies) * 0.95))], 1),
