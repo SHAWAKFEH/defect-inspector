@@ -1,0 +1,9 @@
+# Not needed to run the service
+.venv/
+.git/
+data/
+tests/
+scripts/
+.pytest_cache/
+**/__pycache__/
+models/classifier.joblib
