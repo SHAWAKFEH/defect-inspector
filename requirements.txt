@@ -4,3 +4,5 @@ pytest
 scikit-learn
 torch
 torchvision
+numpy
+pillow
