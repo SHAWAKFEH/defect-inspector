@@ -6,4 +6,9 @@ tests/
 scripts/
 .pytest_cache/
 **/__pycache__/
-models/classifier.joblib
+models/*
+!models/defect_cnn.pt
+!models/model_card.json
+mlruns/
+mlflow.db
+docs/

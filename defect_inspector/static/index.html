@@ -44,6 +44,10 @@
     .drop.drag { background: #DCE6F2; }
     .drop:focus-within { outline: 2px solid var(--blue); outline-offset: 4px; }
     .drop img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; border-radius: 4px; }
+    .drop img.heat { inset: auto; object-fit: fill; pointer-events: none; transition: opacity .3s; }
+    .heat-toggle { display: flex; align-items: center; gap: 10px; margin-top: 20px; font-size: 15px; cursor: pointer; }
+    .heat-toggle input { width: 18px; height: 18px; accent-color: var(--graphite); }
+    .heat-note { margin: 6px 0 0 28px; font-size: 14px; color: var(--muted); max-width: 46ch; }
     .drop-title { font: 600 22px/1.2 var(--cond); color: var(--graphite); }
     .corner { position: absolute; z-index: 1; width: 26px; height: 26px; border: 0 solid var(--graphite); }
     .corner.tl { top: 10px; left: 10px; border-top-width: 2px; border-left-width: 2px; }
@@ -122,6 +126,7 @@
             or click to choose a JPEG or PNG
           </span>
           <img id="preview" alt="" hidden>
+          <img id="heat" class="heat" alt="" hidden>
         </label>
         <p class="caption" id="caption">Inspection starts as soon as a photo is added.</p>
         <p class="error" id="error" role="alert" hidden></p>
@@ -135,6 +140,8 @@
           <div class="scale"><div class="zone" id="zone"></div><div class="needle" id="needle"></div></div>
           <div class="ticks"><span>0.1%</span><span>1%</span><span>10%</span><span>100%</span></div>
           <p class="explain" id="explain"></p>
+          <label class="heat-toggle"><input type="checkbox" id="show-heat" checked> Show where the model looks</label>
+          <p class="heat-note">Amber marks the regions that pushed the model towards Reject (Grad-CAM).</p>
         </div>
         <button class="again" id="again" hidden>Inspect another part</button>
       </section>
@@ -153,8 +160,8 @@
   </main>
 
   <footer class="wrap">
-    <p>Model: pretrained ResNet-18 image features with logistic regression. On the held-out test set it caught 117 of 117 defects and flagged 11 of 78 good parts.</p>
-    <a href="/docs">API documentation</a><a href="https://github.com/SHAWAKFEH/defect-inspector">Source code on GitHub</a>
+    <p>Model: ResNet-18 fine-tuned end to end. On the held-out test set it caught 117 of 117 defects and flagged 0 of 78 good parts. Heatmaps use Grad-CAM.</p>
+    <a href="/docs">API documentation</a><a href="/stats">Live monitoring</a><a href="https://github.com/SHAWAKFEH/defect-inspector">Source code on GitHub</a>
   </footer>
 
   <script>
@@ -200,10 +207,11 @@
       setVerdict("Inspecting…", "busy", "Checking the part for defects.");
       $("gauge").hidden = true;
       $("again").hidden = true;
+      $("heat").hidden = true;
       try {
         const body = new FormData();
         body.append("file", file);
-        const response = await fetch("/predict", { method: "POST", body });
+        const response = await fetch("/predict?explain=true", { method: "POST", body });
         const data = await response.json();
         if (!response.ok) {
           throw new Error(typeof data.detail === "string"
@@ -221,7 +229,25 @@
       }
     }
 
-    function showResult({ label, defect_probability, threshold }) {
+    // Place the heatmap exactly over the visible photo (the photo is letterboxed with object-fit: contain).
+    function placeHeat() {
+      const img = $("preview"), heat = $("heat");
+      if (!img.naturalWidth) return;
+      const box = img.getBoundingClientRect(), scale = Math.min(box.width / img.naturalWidth, box.height / img.naturalHeight);
+      const w = img.naturalWidth * scale, h = img.naturalHeight * scale;
+      Object.assign(heat.style, { width: w + "px", height: h + "px",
+        left: (img.offsetLeft + (box.width - w) / 2) + "px", top: (img.offsetTop + (box.height - h) / 2) + "px" });
+    }
+    window.addEventListener("resize", placeHeat);
+    $("show-heat").addEventListener("change", () => { $("heat").hidden = !$("show-heat").checked || !$("heat").src; });
+
+    function showResult({ label, defect_probability, threshold, heatmap_png }) {
+      if (heatmap_png) {
+        $("heat").src = "data:image/png;base64," + heatmap_png;
+        $("heat").alt = "Heatmap of the regions that drove the decision";
+        placeHeat();
+        $("heat").hidden = !$("show-heat").checked;
+      }
       const reject = label === "DEFECT";
       setVerdict(
         reject ? "Reject" : "Pass",

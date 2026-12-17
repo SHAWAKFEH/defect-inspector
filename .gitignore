@@ -12,6 +12,13 @@ __pycache__/
 data/
 
 
-# Trained models: ignore all, except the bundle the API serves
+# Trained models: ignore all, except what is served or compared
 models/*
 !models/inspector.joblib
+!models/defect_cnn.pt
+!models/model_card.json
+
+# MLflow tracking data (local experiment history)
+mlruns/
+mlartifacts/
+mlflow.db

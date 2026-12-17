@@ -1,21 +1,23 @@
+import time
 from functools import lru_cache
 from io import BytesIO
-
-from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
-from PIL import Image
-
-from defect_inspector.predictor import Predictor
-
 from pathlib import Path
 
+from fastapi import Depends, FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.responses import HTMLResponse
-
 from fastapi.staticfiles import StaticFiles
+from PIL import Image, ImageStat
+
+from defect_inspector.monitoring import PredictionMonitor, PredictionRecord
+from defect_inspector.predictor import CNNPredictor
 
 app = FastAPI(
     title="Defect Inspector",
-    description="Upload a photo of a cast part and get OK or DEFECT.",
-    version="0.1.0",
+    description=(
+        "Upload a photo of a cast part and get OK or DEFECT, with an optional "
+        "Grad-CAM heatmap showing where the model sees the defect."
+    ),
+    version="0.2.0",
 )
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -28,9 +30,14 @@ def home() -> str:
 
 
 @lru_cache
-def get_predictor() -> Predictor:
-    """Load the models once; every request reuses the same Predictor."""
-    return Predictor.from_file()
+def get_predictor() -> CNNPredictor:
+    """Load the model once; every request reuses the same predictor."""
+    return CNNPredictor.from_file()
+
+
+@lru_cache
+def get_monitor() -> PredictionMonitor:
+    return PredictionMonitor()
 
 
 @app.get("/health")
@@ -41,7 +48,9 @@ def health() -> dict:
 @app.post("/predict")
 async def predict(
     file: UploadFile = File(...),
-    predictor: Predictor = Depends(get_predictor),
+    explain: bool = Query(False, description="Also return a Grad-CAM heatmap (PNG, base64)"),
+    predictor: CNNPredictor = Depends(get_predictor),
+    monitor: PredictionMonitor = Depends(get_monitor),
 ) -> dict:
     content = await file.read()
     try:
@@ -49,4 +58,24 @@ async def predict(
         image.load()
     except OSError:
         raise HTTPException(status_code=400, detail="The uploaded file is not a valid image.")
-    return predictor.predict(image)
+
+    start = time.perf_counter()
+    result = predictor.predict(image, explain=explain)
+    latency_ms = (time.perf_counter() - start) * 1000
+
+    monitor.record(
+        PredictionRecord(
+            timestamp=time.time(),
+            label=result["label"],
+            defect_probability=result["defect_probability"],
+            latency_ms=round(latency_ms, 1),
+            brightness=round(ImageStat.Stat(image.convert("L")).mean[0], 1),
+        )
+    )
+    return result
+
+
+@app.get("/stats")
+def stats(monitor: PredictionMonitor = Depends(get_monitor)) -> dict:
+    """Live behaviour of the model since the server started (rolling window)."""
+    return monitor.summary()

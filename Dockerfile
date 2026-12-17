@@ -1,17 +1,14 @@
 FROM python:3.14-slim
 
-ENV PYTHONUNBUFFERED=1 \
-    TORCH_HOME=/opt/torch
+ENV PYTHONUNBUFFERED=1
 
 WORKDIR /app
 
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-RUN python -c "from torchvision import models; models.resnet18(weights=models.ResNet18_Weights.DEFAULT)"
-
 COPY defect_inspector/ defect_inspector/
-COPY models/inspector.joblib models/inspector.joblib
+COPY models/defect_cnn.pt models/model_card.json models/
 
 RUN useradd --create-home appuser
 USER appuser

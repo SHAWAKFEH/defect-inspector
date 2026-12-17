@@ -29,3 +29,28 @@ def choose_threshold(
         if caught / total_defects >= min_recall:
             return threshold
     return 0.0
+
+
+def classification_scores(is_defect, probs, threshold: float) -> dict:
+    """Recall, precision, false alarms, accuracy and AUC at a given threshold.
+
+    Used by every training script, so all models are compared the same way.
+    """
+    import numpy as np
+    from sklearn.metrics import roc_auc_score
+
+    is_defect = np.asarray(is_defect, dtype=bool)
+    pred = np.asarray(probs) >= threshold
+    tp = int(np.sum(pred & is_defect))
+    fn = int(np.sum(~pred & is_defect))
+    fp = int(np.sum(pred & ~is_defect))
+    tn = int(np.sum(~pred & ~is_defect))
+    return {
+        "recall": tp / (tp + fn),
+        "precision": tp / (tp + fp) if tp + fp else 0.0,
+        "false_alarms": fp,
+        "missed_defects": fn,
+        "accuracy": (tp + tn) / len(pred),
+        "auc": float(roc_auc_score(is_defect, probs)),
+    }
+

@@ -1,0 +1,29 @@
+import time
+
+from defect_inspector.monitoring import PredictionMonitor, PredictionRecord
+
+
+def record(label: str, prob: float, latency: float = 10.0) -> PredictionRecord:
+    return PredictionRecord(time.time(), label, prob, latency, brightness=120.0)
+
+
+def test_empty_monitor_reports_zero_predictions():
+    assert PredictionMonitor(log=False).summary()["predictions"] == 0
+
+
+def test_summary_counts_rejects_and_rate():
+    monitor = PredictionMonitor(log=False)
+    for label, prob in [("DEFECT", 0.9), ("OK", 0.01), ("OK", 0.02), ("DEFECT", 0.8)]:
+        monitor.record(record(label, prob))
+    summary = monitor.summary()
+    assert summary["predictions"] == 4
+    assert summary["rejected"] == 2
+    assert summary["reject_rate"] == 0.5
+    assert summary["last"][0]["defect_probability"] == 0.8  # newest first
+
+
+def test_window_keeps_only_recent_predictions():
+    monitor = PredictionMonitor(window=3, log=False)
+    for _ in range(5):
+        monitor.record(record("OK", 0.1))
+    assert monitor.summary()["predictions"] == 3

@@ -1,0 +1,30 @@
+{
+  "version": "cnn-baebf3df",
+  "weights": "defect_cnn.pt",
+  "threshold": 0.7724765539169312,
+  "min_recall": 1.0,
+  "mlflow_run_id": "baebf3df21b642ac8a9b7800cc6eaf9f",
+  "training": {
+    "epochs": 8,
+    "lr": 0.0003,
+    "batch_size": 32,
+    "freeze_backbone": false,
+    "seed": 42
+  },
+  "validation": {
+    "recall": 1.0,
+    "precision": 1.0,
+    "false_alarms": 0,
+    "missed_defects": 0,
+    "accuracy": 1.0,
+    "auc": 1.0
+  },
+  "test": {
+    "recall": 1.0,
+    "precision": 1.0,
+    "false_alarms": 0,
+    "missed_defects": 0,
+    "accuracy": 1.0,
+    "auc": 1.0
+  }
+}
