@@ -50,3 +50,9 @@ def test_non_image_upload_is_rejected(client):
 def test_missing_file_is_rejected(client):
     response = client.post("/predict")
     assert response.status_code == 422
+
+def test_home_page_is_served(client):
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "text/html" in response.headers["content-type"]
+    assert "Defect Inspector" in response.text    

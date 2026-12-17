@@ -6,11 +6,22 @@ from PIL import Image
 
 from defect_inspector.predictor import Predictor
 
+from pathlib import Path
+
+from fastapi.responses import HTMLResponse
+
 app = FastAPI(
     title="Defect Inspector",
     description="Upload a photo of a cast part and get OK or DEFECT.",
     version="0.1.0",
 )
+
+STATIC_DIR = Path(__file__).parent / "static"
+
+
+@app.get("/", response_class=HTMLResponse, include_in_schema=False)
+def home() -> str:
+    return (STATIC_DIR / "index.html").read_text(encoding="utf-8")
 
 
 @lru_cache
