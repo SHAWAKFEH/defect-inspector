@@ -4,141 +4,272 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Defect Inspector</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
   <style>
     :root {
-      --bg: #f5f6f8; --card: #ffffff; --ink: #1d2433; --muted: #5b6577;
-      --line: #e3e6ec; --accent: #2f5bea;
-      --ok: #1f8a4c; --ok-bg: #e7f5ed; --bad: #c8322b; --bad-bg: #fcebea;
-      --radius: 14px;
+      --steel: #E8ECEF;
+      --panel: #FFFFFF;
+      --graphite: #22272E;
+      --muted: #5E6873;
+      --rule: #C7CED5;
+      --blue: #1F5FA8;
+      --pass: #1E7F4F;
+      --reject: #B3261E;
+      --reject-tint: #F6DEDB;
+      --sans: "Barlow", system-ui, sans-serif;
+      --cond: "Barlow Condensed", "Barlow", system-ui, sans-serif;
     }
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); }
+    body { margin: 0; background: var(--steel); color: var(--graphite); font: 400 16px/1.5 var(--sans); }
+    .wrap { max-width: 1080px; margin: 0 auto; padding-left: 24px; padding-right: 24px; }
+    .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-    header { background: var(--ink); color: #fff; padding: 20px 24px; }
-    header .wrap { max-width: 960px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-    header h1 { margin: 0; font-size: 20px; }
-    header p { margin: 4px 0 0; color: #c9cfdb; font-size: 14px; }
-    .status { font-size: 13px; color: #c9cfdb; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
-    .dot { width: 9px; height: 9px; border-radius: 50%; background: #8a93a6; }
-    .dot.up { background: #3ccf7a; }
-    .dot.down { background: #ff6b61; }
+    .topbar { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding-top: 28px; padding-bottom: 20px; }
+    .brand { margin: 0; font: 700 28px/1 var(--cond); }
+    .tagline { margin: 4px 0 0; color: var(--muted); font-size: 15px; }
+    .status { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); white-space: nowrap; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--rule); }
+    .dot.up { background: var(--pass); }
+    .dot.down { background: var(--reject); }
 
-    main { max-width: 960px; margin: 32px auto; padding: 0 24px; display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
-    @media (max-width: 760px) { main { grid-template-columns: 1fr; } }
-    .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
-    .card h2 { margin: 0 0 16px; font-size: 16px; }
+    .station { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; }
+    .capture { padding: 24px; }
+    .drop { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
+            aspect-ratio: 1 / 1; padding: 40px; background: var(--steel); border-radius: 4px;
+            color: var(--muted); text-align: center; cursor: pointer; }
+    .drop.drag { background: #DCE6F2; }
+    .drop:focus-within { outline: 2px solid var(--blue); outline-offset: 4px; }
+    .drop img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; border-radius: 4px; }
+    .drop-title { font: 600 22px/1.2 var(--cond); color: var(--graphite); }
+    .corner { position: absolute; z-index: 1; width: 26px; height: 26px; border: 0 solid var(--graphite); }
+    .corner.tl { top: 10px; left: 10px; border-top-width: 2px; border-left-width: 2px; }
+    .corner.tr { top: 10px; right: 10px; border-top-width: 2px; border-right-width: 2px; }
+    .corner.bl { bottom: 10px; left: 10px; border-bottom-width: 2px; border-left-width: 2px; }
+    .corner.br { bottom: 10px; right: 10px; border-bottom-width: 2px; border-right-width: 2px; }
+    .caption { margin: 12px 0 0; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+    .error { margin: 8px 0 0; font-size: 14px; color: var(--reject); }
 
-    .drop { border: 2px dashed var(--line); border-radius: 12px; min-height: 260px; display: flex; flex-direction: column;
-            align-items: center; justify-content: center; text-align: center; padding: 16px; cursor: pointer;
-            color: var(--muted); transition: border-color .15s, background .15s; }
-    .drop:hover, .drop.drag { border-color: var(--accent); background: #f0f4ff; }
-    .drop img { max-width: 100%; max-height: 300px; border-radius: 8px; }
-    .drop strong { color: var(--ink); }
-    .hint { font-size: 13px; }
+    .readout { display: flex; flex-direction: column; padding: 32px; border-left: 1px solid var(--rule); }
+    .verdict { margin: 0; font: 700 96px/0.9 var(--cond); color: var(--rule); }
+    .verdict.busy { font-size: 56px; }
+    .verdict.pass { color: var(--pass); }
+    .verdict.reject { color: var(--reject); }
+    .verdict-sub { margin: 12px 0 0; font-size: 18px; font-weight: 500; }
+    .gauge { margin-top: 40px; }
+    .gauge-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; color: var(--muted); }
+    .gauge-head strong { font: 600 28px/1 var(--cond); color: var(--graphite); font-variant-numeric: tabular-nums; }
+    .scale { position: relative; height: 16px; margin-top: 18px; border-radius: 2px; background-color: var(--steel);
+             background-image: repeating-linear-gradient(to right, var(--rule) 0 1px, transparent 1px 33.333%); }
+    .zone { position: absolute; top: 0; bottom: 0; right: 0; background: var(--reject-tint); border-left: 2px solid var(--reject); }
+    .needle { position: absolute; top: -10px; bottom: -6px; left: 0; width: 2px; margin-left: -1px; background: var(--graphite);
+              transition: left .5s cubic-bezier(.2, .8, .2, 1); }
+    .needle::before { content: ""; position: absolute; top: -6px; left: -5px; border: 6px solid transparent; border-top-color: var(--graphite); }
+    .ticks { display: flex; justify-content: space-between; margin-top: 6px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .explain { max-width: 46ch; margin: 24px 0 0; font-size: 15px; color: var(--muted); }
+    .again { align-self: flex-start; margin-top: auto; padding: 10px 18px; border: 1px solid var(--graphite); border-radius: 4px;
+             background: var(--panel); color: var(--graphite); font: 600 15px var(--sans); cursor: pointer; }
+    .again:hover { background: var(--steel); }
+    .again:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 
-    button { margin-top: 16px; width: 100%; padding: 12px; border: 0; border-radius: 10px; background: var(--accent);
-             color: #fff; font-size: 15px; font-weight: 600; cursor: pointer; }
-    button:disabled { background: #a9b4cc; cursor: not-allowed; }
+    .log { margin-top: 32px; }
+    .log-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
+    .log h2 { margin: 0; font: 600 22px/1.2 var(--cond); }
+    .log-summary { margin: 0; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+    table { width: 100%; margin-top: 12px; border-collapse: collapse; background: var(--panel); border: 1px solid var(--rule);
+            font-size: 14px; font-variant-numeric: tabular-nums; }
+    th, td { padding: 10px 16px; text-align: left; border-bottom: 1px solid var(--steel); }
+    th { font-weight: 600; color: var(--muted); }
+    th.num, td.num { text-align: right; }
+    td.pass { color: var(--pass); font-weight: 600; }
+    td.reject { color: var(--reject); font-weight: 600; }
 
-    .empty { color: var(--muted); font-size: 14px; line-height: 1.5; }
-    .verdict { display: inline-flex; align-items: center; gap: 10px; padding: 10px 16px; border-radius: 10px; font-size: 22px; font-weight: 700; }
-    .verdict.ok { background: var(--ok-bg); color: var(--ok); }
-    .verdict.bad { background: var(--bad-bg); color: var(--bad); }
-    .meter-label { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); margin: 24px 0 8px; }
-    .meter { position: relative; height: 12px; background: #edf0f5; border-radius: 6px; }
-    .meter .fill { height: 100%; width: 0; border-radius: 6px; background: var(--accent); transition: width .4s; }
-    .meter .mark { position: absolute; top: -6px; width: 2px; height: 24px; background: var(--ink); }
-    .legend { font-size: 12px; color: var(--muted); margin-top: 8px; }
-    .explain { font-size: 14px; color: var(--muted); line-height: 1.5; margin-top: 16px; }
-    .error { color: var(--bad); font-size: 14px; margin-top: 12px; }
-    .spinner { width: 28px; height: 28px; border: 3px solid var(--line); border-top-color: var(--accent);
-               border-radius: 50%; animation: spin .8s linear infinite; }
-    @keyframes spin { to { transform: rotate(360deg); } }
+    footer { padding-top: 32px; padding-bottom: 40px; font-size: 14px; color: var(--muted); }
+    footer p { max-width: 80ch; margin: 0 0 6px; }
+    footer a { margin-right: 20px; color: var(--blue); }
 
-    footer { max-width: 960px; margin: 0 auto 32px; padding: 0 24px; font-size: 13px; color: var(--muted); line-height: 1.6; }
-    footer a { color: var(--accent); }
+    @media (max-width: 820px) {
+      .station { grid-template-columns: 1fr; }
+      .readout { border-left: 0; border-top: 1px solid var(--rule); }
+      .verdict { font-size: 72px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .needle { transition: none; }
+    }
   </style>
 </head>
 <body>
-  <header>
-    <div class="wrap">
-      <div>
-        <h1>Defect Inspector</h1>
-        <p>Visual quality inspection for cast metal parts</p>
-      </div>
-      <div class="status"><span class="dot" id="dot"></span><span id="status">Checking service…</span></div>
+  <header class="wrap topbar">
+    <div>
+      <h1 class="brand">Defect Inspector</h1>
+      <p class="tagline">Visual quality inspection for cast metal parts</p>
     </div>
+    <div class="status" role="status"><span class="dot" id="dot"></span><span id="status-text">Connecting…</span></div>
   </header>
 
-  <main>
-    <section class="card">
-      <h2>1. Upload a part photo</h2>
-      <label class="drop" id="drop">
-        <input type="file" id="file" accept="image/*" hidden>
-        <span id="drop-text"><strong>Drop a photo here</strong><br><span class="hint">or click to choose a JPEG or PNG</span></span>
-        <img id="preview" alt="Selected part" hidden>
-      </label>
-      <button id="inspect" disabled>Inspect part</button>
-      <div class="error" id="error" hidden></div>
-    </section>
+  <main class="wrap">
+    <div class="station">
+      <section class="capture" aria-label="Part photo">
+        <label class="drop" id="drop">
+          <input type="file" id="file" accept="image/*" class="visually-hidden">
+          <span class="corner tl"></span><span class="corner tr"></span>
+          <span class="corner bl"></span><span class="corner br"></span>
+          <span id="drop-text">
+            <span class="drop-title">Drop a part photo here</span><br>
+            or click to choose a JPEG or PNG
+          </span>
+          <img id="preview" alt="" hidden>
+        </label>
+        <p class="caption" id="caption">Inspection starts as soon as a photo is added.</p>
+        <p class="error" id="error" role="alert" hidden></p>
+      </section>
 
-    <section class="card" aria-live="polite">
-      <h2>2. Result</h2>
-      <div class="empty" id="result-empty">
-        Upload a photo and press <strong>Inspect part</strong>. The model checks the part for casting defects such as holes, cracks and edge damage.
+      <section class="readout" aria-live="polite" aria-label="Inspection result">
+        <p class="verdict" id="verdict">Ready</p>
+        <p class="verdict-sub" id="verdict-sub">Waiting for a part photo.</p>
+        <div class="gauge" id="gauge" hidden>
+          <div class="gauge-head"><span>Defect probability</span><strong id="prob"></strong></div>
+          <div class="scale"><div class="zone" id="zone"></div><div class="needle" id="needle"></div></div>
+          <div class="ticks"><span>0.1%</span><span>1%</span><span>10%</span><span>100%</span></div>
+          <p class="explain" id="explain"></p>
+        </div>
+        <button class="again" id="again" hidden>Inspect another part</button>
+      </section>
+    </div>
+
+    <section class="log" id="log" hidden>
+      <div class="log-head">
+        <h2>This session</h2>
+        <p class="log-summary" id="log-summary"></p>
       </div>
-      <div id="result-loading" hidden><div class="spinner"></div></div>
-      <div id="result" hidden>
-        <div class="verdict" id="verdict"></div>
-        <div class="meter-label"><span>Defect probability</span><span id="prob"></span></div>
-        <div class="meter"><div class="fill" id="fill"></div><div class="mark" id="mark"></div></div>
-        <div class="legend">The black line is the decision threshold.</div>
-        <p class="explain" id="explain"></p>
-      </div>
+      <table>
+        <thead><tr><th>Time</th><th>File</th><th>Verdict</th><th class="num">Defect probability</th></tr></thead>
+        <tbody id="log-rows"></tbody>
+      </table>
     </section>
   </main>
 
-  <footer>
-    Model: pretrained ResNet-18 features + logistic regression. The threshold is tuned to catch at least 99% of defects;
-    on the held-out test set it caught 117 of 117.<br>
-    <a href="/docs">API documentation</a> · <a href="https://github.com/SHAWAKFEH/defect-inspector">Source on GitHub</a>
+  <footer class="wrap">
+    <p>Model: pretrained ResNet-18 image features with logistic regression. On the held-out test set it caught 117 of 117 defects and flagged 11 of 78 good parts.</p>
+    <a href="/docs">API documentation</a><a href="https://github.com/SHAWAKFEH/defect-inspector">Source code on GitHub</a>
   </footer>
 
   <script>
     const $ = (id) => document.getElementById(id);
-    let selectedFile = null;
+    const pct = (value) => (value * 100).toFixed(1) + "%";
+    const gaugePos = (p) => ((Math.log10(Math.max(p, 0.001)) + 3) / 3 * 100).toFixed(1) + "%";
+    const inspections = [];
 
     fetch("/health")
-      .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then(() => { $("dot").className = "dot up"; $("status").textContent = "Service online"; })
-      .catch(() => { $("dot").className = "dot down"; $("status").textContent = "Service unavailable"; });
+      .then((response) => (response.ok ? response.json() : Promise.reject()))
+      .then(() => { $("dot").className = "dot up"; $("status-text").textContent = "Model ready"; })
+      .catch(() => { $("dot").className = "dot down"; $("status-text").textContent = "Service unavailable"; });
+
+    function setVerdict(word, state, sub) {
+      $("verdict").textContent = word;
+      $("verdict").className = "verdict" + (state ? " " + state : "");
+      $("verdict-sub").textContent = sub;
+    }
 
     function showError(message) {
       $("error").textContent = message;
       $("error").hidden = false;
-    }
-
-    function resetResult() {
-      $("result").hidden = true;
-      $("result-loading").hidden = true;
-      $("result-empty").hidden = false;
+      setVerdict("Ready", "", "Waiting for a part photo.");
+      $("gauge").hidden = true;
     }
 
     function chooseFile(file) {
       $("error").hidden = true;
-      if (!file || !file.type.startsWith("image/")) {
-        showError("Please choose an image file (JPEG or PNG).");
+      if (!file) return;
+      if (!file.type.startsWith("image/")) {
+        showError("This file is not an image. Choose a JPEG or PNG photo of the part.");
         return;
       }
-      selectedFile = file;
       $("preview").src = URL.createObjectURL(file);
+      $("preview").alt = "Part being inspected: " + file.name;
       $("preview").hidden = false;
       $("drop-text").hidden = true;
-      $("inspect").disabled = false;
-      resetResult();
+      $("caption").textContent = file.name;
+      inspect(file);
     }
 
-    $("file").addEventListener("change", (event) => chooseFile(event.target.files[0]));
+    async function inspect(file) {
+      setVerdict("Inspecting…", "busy", "Checking the part for defects.");
+      $("gauge").hidden = true;
+      $("again").hidden = true;
+      try {
+        const body = new FormData();
+        body.append("file", file);
+        const response = await fetch("/predict", { method: "POST", body });
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(typeof data.detail === "string"
+            ? data.detail
+            : "The inspector could not read this file. Choose a JPEG or PNG photo.");
+        }
+        showResult(data);
+        addToLog(file.name, data);
+      } catch (error) {
+        showError(error.message === "Failed to fetch"
+          ? "The inspection service is not reachable. Check that it is running, then try again."
+          : error.message);
+      } finally {
+        $("again").hidden = false;
+      }
+    }
+
+    function showResult({ label, defect_probability, threshold }) {
+      const reject = label === "DEFECT";
+      setVerdict(
+        reject ? "Reject" : "Pass",
+        reject ? "reject" : "pass",
+        reject ? "Defect detected. Set this part aside for a manual check." : "No defect detected."
+      );
+      $("prob").textContent = pct(defect_probability);
+      $("zone").style.left = gaugePos(threshold);
+      $("needle").style.left = "0%";
+      $("gauge").hidden = false;
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        $("needle").style.left = gaugePos(defect_probability);
+      }));
+      $("explain").textContent =
+        `Parts at or above ${pct(threshold)} fall in the red reject zone. ` +
+        "This threshold catches at least 99% of defects, so some good parts are flagged too. " +
+        "The scale is logarithmic, so small probabilities stay readable.";
+    }
+
+    function addToLog(name, { label, defect_probability }) {
+      inspections.unshift({ time: new Date(), name, label, defect_probability });
+      const rejected = inspections.filter((item) => item.label === "DEFECT").length;
+      $("log-summary").textContent =
+        `${inspections.length} inspected, ${rejected} rejected (${pct(rejected / inspections.length)})`;
+      const rows = inspections.slice(0, 10).map((item) => {
+        const row = document.createElement("tr");
+        const values = [
+          item.time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+          item.name,
+          item.label === "DEFECT" ? "Reject" : "Pass",
+          pct(item.defect_probability),
+        ];
+        values.forEach((text, index) => {
+          const cell = document.createElement("td");
+          cell.textContent = text;
+          if (index === 2) cell.className = item.label === "DEFECT" ? "reject" : "pass";
+          if (index === 3) cell.className = "num";
+          row.appendChild(cell);
+        });
+        return row;
+      });
+      $("log-rows").replaceChildren(...rows);
+      $("log").hidden = false;
+    }
+
+    $("file").addEventListener("change", (event) => {
+      chooseFile(event.target.files[0]);
+      event.target.value = "";
+    });
+    $("again").addEventListener("click", () => $("file").click());
 
     const drop = $("drop");
     ["dragenter", "dragover"].forEach((type) =>
@@ -146,46 +277,6 @@
     ["dragleave", "drop"].forEach((type) =>
       drop.addEventListener(type, (event) => { event.preventDefault(); drop.classList.remove("drag"); }));
     drop.addEventListener("drop", (event) => chooseFile(event.dataTransfer.files[0]));
-
-    $("inspect").addEventListener("click", async () => {
-      if (!selectedFile) return;
-      $("inspect").disabled = true;
-      $("error").hidden = true;
-      $("result-empty").hidden = true;
-      $("result").hidden = true;
-      $("result-loading").hidden = false;
-      try {
-        const body = new FormData();
-        body.append("file", selectedFile);
-        const response = await fetch("/predict", { method: "POST", body });
-        const data = await response.json();
-        if (!response.ok) {
-          const detail = typeof data.detail === "string" ? data.detail : "The service could not inspect this file.";
-          throw new Error(detail);
-        }
-        showResult(data);
-      } catch (error) {
-        resetResult();
-        showError(error.message);
-      } finally {
-        $("inspect").disabled = false;
-      }
-    });
-
-    function showResult({ label, defect_probability, threshold }) {
-      const pct = (value) => (value * 100).toFixed(1) + "%";
-      const isDefect = label === "DEFECT";
-      $("verdict").className = "verdict " + (isDefect ? "bad" : "ok");
-      $("verdict").textContent = isDefect ? "✕ DEFECT" : "✓ OK";
-      $("prob").textContent = pct(defect_probability);
-      $("fill").style.width = pct(defect_probability);
-      $("mark").style.left = pct(threshold);
-      $("explain").textContent = isDefect
-        ? `Flagged: the defect probability ${pct(defect_probability)} is at or above the threshold ${pct(threshold)}. Send this part for a manual check.`
-        : `Passed: the defect probability ${pct(defect_probability)} is below the threshold ${pct(threshold)}.`;
-      $("result-loading").hidden = true;
-      $("result").hidden = false;
-    }
   </script>
 </body>
 </html>
