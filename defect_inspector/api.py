@@ -10,6 +10,8 @@ from pathlib import Path
 
 from fastapi.responses import HTMLResponse
 
+from fastapi.staticfiles import StaticFiles
+
 app = FastAPI(
     title="Defect Inspector",
     description="Upload a photo of a cast part and get OK or DEFECT.",
@@ -17,6 +19,7 @@ app = FastAPI(
 )
 
 STATIC_DIR = Path(__file__).parent / "static"
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)

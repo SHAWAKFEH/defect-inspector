@@ -56,3 +56,8 @@ def test_home_page_is_served(client):
     assert response.status_code == 200
     assert "text/html" in response.headers["content-type"]
     assert "Defect Inspector" in response.text    
+
+def test_fonts_are_served_locally(client):
+    response = client.get("/static/fonts/barlow-400.woff2")
+    assert response.status_code == 200
+    assert "googleapis" not in client.get("/").text    
