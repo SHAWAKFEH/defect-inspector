@@ -51,7 +51,9 @@ flowchart LR
 ![Examples of good and defective parts from the test set](docs/images/samples.png)
 
 Dataset: [casting product image data for quality inspection](https://www.kaggle.com/datasets/ravirajsinh45/real-life-industrial-dataset-of-casting-product)
-by Ravirajsinh Dabhi (Kaggle). Example photos above are from this dataset.
+by Ravirajsinh Dabhi, licensed under [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/).
+The example photos above and in the screenshots are from this dataset, shown unmodified (only resized for display).
+This project and its live demo are non-commercial, for learning and demonstration.
 
 The download contains 1,300 original photos and 7,348 resized, augmented copies with a provided train/test split.
 Augmented copies of the same part on both sides of a split would inflate test scores, and the provided split
@@ -64,7 +66,7 @@ appears in two splits.
 ```
 defect_inspector/   package: data, features, metrics, predictor, API, web page (static/)
 scripts/            make_splits, extract_features, train, evaluate, make_figures
-tests/              28 pytest tests (no dataset needed: fakes and temp files)
+tests/              29 pytest tests (no dataset needed: fakes and temp files)
 models/             inspector.joblib: classifier + threshold served by the API
 docs/images/        README figures
 Dockerfile          production image (CPU PyTorch, non-root user)
