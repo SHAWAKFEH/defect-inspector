@@ -2,6 +2,8 @@
 
 ![CI](https://github.com/SHAWAKFEH/defect-inspector/actions/workflows/ci.yml/badge.svg)
 
+**🚀 Live demo: [defect-inspector.onrender.com](https://defect-inspector.onrender.com)** (free hosting: the first visit after a quiet period takes about a minute to wake up)
+
 A visual quality inspection service: drop in a photo of a cast metal part, get **Pass** or **Reject**.
 Built end to end like a production ML service: a leakage-free data split, a transfer-learning baseline,
 a decision threshold set by business cost, a web interface and API, Docker, and CI on every push.
