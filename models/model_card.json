@@ -36,5 +36,11 @@
     "name": "defect-inspector",
     "version": 1,
     "alias": "production"
+  },
+  "reference": {
+    "brightness_mean": 142.7,
+    "brightness_std": 10.2,
+    "review_rate": 0.015,
+    "source": "910 training photos (brightness); validation+test review share 6/390"
   }
 }

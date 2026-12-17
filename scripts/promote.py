@@ -58,6 +58,17 @@ def main() -> None:
     val_scores["sent_to_review"] = in_review(val_probs)
     test_scores["sent_to_review"] = in_review(test_probs)
 
+    # Drift reference for monitoring: what "normal" input looks like in training.
+    from PIL import Image, ImageStat
+    import statistics
+
+    brightness = [ImageStat.Stat(Image.open(p).convert("L")).mean[0] for p in splits[splits["split"] == "train"]["path"]]
+    reference = {
+        "brightness_mean": round(statistics.fmean(brightness), 1),
+        "brightness_std": round(statistics.pstdev(brightness), 1),
+        "review_rate": round((val_scores["sent_to_review"] + test_scores["sent_to_review"]) / (len(val) + len(test)), 3),
+    }
+
     shutil.copy(MODELS / card["weights"], MODELS / "defect_cnn.pt")
     version = f"cnn-{card['run_id'][:8]}"
     sha256 = hashlib.sha256((MODELS / "defect_cnn.pt").read_bytes()).hexdigest()
@@ -74,6 +85,7 @@ def main() -> None:
         "training": card["params"],
         "validation": val_scores,
         "test": test_scores,
+        "reference": reference,
     }
     (MODELS / "model_card.json").write_text(json.dumps(production, indent=2, default=float))
 

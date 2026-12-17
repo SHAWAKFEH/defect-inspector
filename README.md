@@ -89,8 +89,11 @@ flowchart LR
 - **Serving**: the API loads the model card, so the threshold always travels with the weights it was tuned for.
   Training and serving share the same preprocessing code (`defect_inspector/cnn.py`), which avoids training-serving skew.
 - **Monitoring**: every prediction is logged as one JSON line, and `GET /stats` summarizes the recent window
-  (reject rate, mean defect probability, latency p50/p95, input brightness). Unlabelled production data can't give
-  accuracy, but a sudden shift in these numbers signals drift (new lighting, camera or parts).
+  (reject rate, review rate, mean defect probability, latency p50/p95, input brightness). Unlabelled production data
+  can't give accuracy, so `/stats` also runs **drift checks** against reference values measured on the training photos
+  (stored in the model card): average brightness more than one standard deviation from training (lighting or camera
+  changed), or more than 10% of parts landing in Review (the model is unsure about the new photos). It reports
+  `status: ok | warming_up | alert` with readable reasons, and logs one `drift_alert` line when an alert starts.
 
 ## Data and the leakage decision
 
@@ -112,7 +115,7 @@ appears in two splits.
 ```
 defect_inspector/   package: data, cnn, explain (Grad-CAM), monitoring, metrics, predictor, API, web page
 scripts/            finetune, promote, fetch_model, log_baseline, make_cnn_figures (v2); make_splits … evaluate (v1)
-tests/              51 pytest tests (no dataset or download needed: fakes, random weights, temp files)
+tests/              56 pytest tests (no dataset or download needed: fakes, random weights, temp files)
 models/             model_card.json (served model: version, threshold, checksum, release URL), inspector.joblib (v1)
 docs/images/        README figures
 Dockerfile          production image (CPU PyTorch, non-root user)
@@ -166,7 +169,11 @@ python -m scripts.make_cnn_figures
 
 The v1 pipeline (`make_splits`, `extract_features`, `train`, `evaluate`, `make_figures`) is kept for comparison.
 
-## Next steps
+## Limitations
 
-- Test on photos from a different camera or line, and tune the review band with the people who do the checks.
-- Alerting on the `/stats` drift signals, and a shared MLflow server instead of a local one.
+- All photos come from one dataset: one part type, one camera setup, even lighting. The model has not been tested on
+  other cameras, lines or part designs, and would need new labelled photos and re-validation before real use.
+  The drift checks are there to flag exactly that situation.
+- The review band (0.20 to 0.77) was set from validation data. On a real line it should be tuned with the inspectors
+  who do the checks, trading review workload against risk.
+- The defect share (about 60%) is far above a real line, so real-world precision would be lower than measured here.

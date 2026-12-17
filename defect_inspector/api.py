@@ -1,3 +1,4 @@
+import json
 import time
 from functools import lru_cache
 from io import BytesIO
@@ -37,7 +38,10 @@ def get_predictor() -> CNNPredictor:
 
 @lru_cache
 def get_monitor() -> PredictionMonitor:
-    return PredictionMonitor()
+    """Drift reference values (training-photo statistics) come from the model card."""
+    card = Path("models/model_card.json")
+    reference = json.loads(card.read_text()).get("reference") if card.exists() else None
+    return PredictionMonitor(reference=reference)
 
 
 @app.get("/health")
@@ -77,5 +81,5 @@ async def predict(
 
 @app.get("/stats")
 def stats(monitor: PredictionMonitor = Depends(get_monitor)) -> dict:
-    """Live behaviour of the model since the server started (rolling window)."""
+    """Live behaviour of the model (rolling window) and drift alerts against the training data."""
     return monitor.summary()
