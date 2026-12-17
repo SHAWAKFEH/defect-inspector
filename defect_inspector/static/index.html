@@ -57,6 +57,16 @@
     .corner.bl { bottom: 10px; left: 10px; border-bottom-width: 2px; border-left-width: 2px; }
     .corner.br { bottom: 10px; right: 10px; border-bottom-width: 2px; border-right-width: 2px; }
     .caption { margin: 12px 0 0; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+    .samples { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--rule); }
+    .samples-title { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
+    .samples-note { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
+    .sample-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+    .sample { display: flex; flex-direction: column; gap: 6px; padding: 0; border: 0; background: none;
+              font: 500 13px var(--sans); color: var(--graphite); text-align: left; cursor: pointer; }
+    .sample img { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 4px; border: 2px solid transparent; }
+    .sample:hover img { border-color: var(--graphite); }
+    .sample:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; border-radius: 4px; }
+    .sample:disabled { cursor: wait; opacity: .6; }
     .error { margin: 8px 0 0; font-size: 14px; color: var(--reject); }
 
     .readout { display: flex; flex-direction: column; padding: 32px; border-left: 1px solid var(--rule); }
@@ -134,6 +144,17 @@
           <img id="heat" class="heat" alt="" hidden>
         </label>
         <p class="caption" id="caption">Inspection starts as soon as a photo is added.</p>
+        <div class="samples">
+          <p class="samples-title">No photo of a part? Try one from the test set</p>
+          <p class="samples-note">The model only knows top-down photos of this cast part; other images won't give meaningful results.</p>
+          <div class="sample-row">
+            <button class="sample" type="button" data-src="/static/samples/good-1.jpg"><img src="/static/samples/good-1.jpg" alt="">Good part</button>
+            <button class="sample" type="button" data-src="/static/samples/good-2.jpg"><img src="/static/samples/good-2.jpg" alt="">Good part</button>
+            <button class="sample" type="button" data-src="/static/samples/borderline.jpg"><img src="/static/samples/borderline.jpg" alt="">Good, unusual</button>
+            <button class="sample" type="button" data-src="/static/samples/defective-1.jpg"><img src="/static/samples/defective-1.jpg" alt="">Defective</button>
+            <button class="sample" type="button" data-src="/static/samples/defective-2.jpg"><img src="/static/samples/defective-2.jpg" alt="">Defective</button>
+          </div>
+        </div>
         <p class="error" id="error" role="alert" hidden></p>
       </section>
 
@@ -171,6 +192,23 @@
 
   <script>
     const $ = (id) => document.getElementById(id);
+
+    document.querySelectorAll(".sample").forEach((button) => {
+      button.addEventListener("click", async () => {
+        const all = document.querySelectorAll(".sample");
+        all.forEach((b) => (b.disabled = true));
+        try {
+          const blob = await (await fetch(button.dataset.src)).blob();
+          const name = "sample-" + button.dataset.src.split("/").pop();
+          chooseFile(new File([blob], name, { type: "image/jpeg" }));
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        } catch {
+          showError("The sample photo could not be loaded. Try again.");
+        } finally {
+          all.forEach((b) => (b.disabled = false));
+        }
+      });
+    });
     const pct = (value) => (value * 100).toFixed(1) + "%";
     const gaugePos = (p) => ((Math.log10(Math.max(p, 0.001)) + 3) / 3 * 100).toFixed(1) + "%";
     const inspections = [];

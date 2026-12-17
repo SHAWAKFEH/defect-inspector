@@ -84,3 +84,13 @@ def test_stats_counts_predictions(client):
     stats = client.get("/stats").json()
     assert stats["predictions"] == 2
     assert stats["reject_rate"] == 1.0
+
+
+def test_sample_photos_are_served(client):
+    page = client.get("/").text
+    for name in ["good-1", "borderline", "defective-1"]:
+        assert f"/static/samples/{name}.jpg" in page
+        response = client.get(f"/static/samples/{name}.jpg")
+        assert response.status_code == 200
+        assert response.headers["content-type"] == "image/jpeg"
+
